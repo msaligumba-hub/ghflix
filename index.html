@@ -5,22 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0b0f">
 <title>GHFlix</title>
-<meta http-equiv="refresh" content="0; url=https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec">
 <style>
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-       background:#0b0b0f;color:#9b9bab;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
-  h1{color:#f2b134;font-size:40px;margin:0 0 12px;letter-spacing:1px}
-  a{color:#f3f3f6}
+  html,body{margin:0;height:100%;background:#0b0b0f;overflow:hidden}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+  .help{position:fixed;left:0;right:0;bottom:0;padding:10px;text-align:center;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+        color:#9b9bab;background:linear-gradient(transparent,#000d);transition:opacity .6s}
+  .help a{color:#f2b134}
+  .help.hide{opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
-  <div>
-    <h1>GHFlix</h1>
-    <p>Opening… <a href="https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec">Tap here</a> if nothing happens.</p>
+  <iframe id="app" title="GHFlix"
+    src="https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec"
+    allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+
+  <!-- Shown briefly in case the browser blocks the embedded page (e.g. not signed in to Google, or Safari) -->
+  <div class="help" id="help">
+    Blank screen? <a href="https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec" target="_top">Open GHFlix directly</a>
   </div>
   <script>
-    location.replace('https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec');
+    setTimeout(function () { document.getElementById('help').classList.add('hide'); }, 8000);
   </script>
 </body>
 </html>
