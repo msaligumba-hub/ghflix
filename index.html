@@ -95,6 +95,38 @@
   .lockmsg{min-height:22px;margin-top:14px;font-size:14px;color:#ff7b7b}
   .lockmsg.good{color:#46d369}
   .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;margin-top:10px}
+  /* Full-screen player */
+  .player{position:fixed;inset:0;z-index:80;background:#000;display:none;flex-direction:column}
+  .player.open{display:flex}
+  .pbar{height:52px;flex:0 0 52px;display:flex;align-items:center;gap:12px;padding:0 14px;background:linear-gradient(90deg,#0e0a16,#1a0b2e);border-bottom:1px solid #a855f733}
+  .pbar .ptitle{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+  .pbar .ppos{color:var(--muted);font-size:13px;white-space:nowrap}
+  .pbtn{background:#ffffff10;border:1px solid #a855f755;color:#fff;border-radius:6px;padding:7px 12px;font-size:14px;cursor:pointer;white-space:nowrap}
+  .pbtn:hover{background:#a855f733}
+  .pbtn.next{background:linear-gradient(135deg,#a855f7,#7c3aed);border:0}
+  .pbtn:disabled{opacity:.35;cursor:default}
+  .pframe{flex:1;position:relative}
+  .pframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .demo-video{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px}
+
+  /* Marathon list */
+  .badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:4px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center}
+  .mhead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:6px}
+  .mhead h2{margin:0;flex:1}
+  .msub{color:var(--muted);font-size:14px;margin:0 0 18px}
+  .mlist{display:flex;flex-direction:column;gap:8px;max-width:900px}
+  .mitem{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid #a855f722;border-radius:8px;padding:8px 12px 8px 8px}
+  .mitem.dragging{opacity:.4}
+  .mitem.over{border-color:var(--accent);box-shadow:0 0 14px var(--glow)}
+  .mnum{width:28px;text-align:center;font-weight:800;font-size:20px;color:var(--accent);cursor:grab}
+  .mthumb{width:120px;aspect-ratio:16/9;border-radius:5px;background:#000 center/cover;flex:0 0 auto}
+  .mtext{flex:1;min-width:0}
+  .mtext b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mtext span{color:var(--muted);font-size:13px}
+  .mbtns{display:flex;gap:6px}
+  .mbtns button{background:none;border:1px solid #3b2a5c;color:var(--muted);border-radius:5px;width:34px;height:32px;cursor:pointer;font-size:15px}
+  .mbtns button:hover{color:#fff;border-color:var(--accent)}
+  @media (max-width:700px){ .mthumb{width:80px} .pbar .ppos{display:none} .pbtn{padding:7px 9px} }
   .loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;color:var(--muted)}
   .spinner{width:44px;height:44px;border:4px solid #2a1f3d;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -123,6 +155,7 @@
       <div class="dd-menu" id="genreMenu"></div>
     </div>
     <a id="navList" onclick="showMyList()">My List</a>
+    <a id="navMarathon" onclick="showMarathon()">Marathon<span class="badge" id="mBadge" hidden></span></a>
   </nav>
   <div class="search">
     <input id="q" type="search" placeholder="Search titles…" oninput="onSearch(this.value)">
@@ -147,6 +180,18 @@
 <main id="main"></main>
 
 <footer id="credit"></footer>
+
+<div class="player" id="player">
+  <div class="pbar">
+    <button class="pbtn" onclick="closePlayer()">← Back</button>
+    <div class="ptitle" id="pTitle"></div>
+    <span class="ppos" id="pPos"></span>
+    <button class="pbtn" id="pPrev" onclick="playStep(-1)">⏮ Previous</button>
+    <button class="pbtn next" id="pNext" onclick="playStep(1)">Next movie ⏭</button>
+    <button class="pbtn" title="Full screen" onclick="goFullscreen()">⛶</button>
+  </div>
+  <div class="pframe" id="pFrame"></div>
+</div>
 
 <div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
   <div class="modal" id="modal"></div>
@@ -274,6 +319,7 @@
     $('#logo').textContent = lib.appName;
     $('#lockLogo').textContent = lib.appName;
     buildGenreMenu();
+    updateBadge();
     $('#loading').style.display = 'none';
     $('#credit').textContent = lib.tmdb ? 'Movie details and pictures from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.' : '';
     showHome();
@@ -397,7 +443,7 @@
     hc.append(el('div', 'tag', h.category || 'Featured'), el('h1', '', h.title));
     if (metaLine(h)) hc.append(el('div', 'hero-meta', metaLine(h)));
     if (h.description) hc.append(el('p', '', h.description));
-    const play = el('button', 'btn play', '▶ Play'); play.onclick = () => openModal(h, true);
+    const play = el('button', 'btn play', '▶ Play'); play.onclick = () => playMovie(h);
     const more = el('button', 'btn ghost', 'ⓘ More Info'); more.onclick = () => openModal(h);
     hc.append(play, more);
     hero.append(hc);
@@ -452,8 +498,10 @@
     const play = el('button', 'btn play', '▶ Play');
     const listBtn = el('button', 'btn ghost', inList(m) ? '✓ In My List' : '+ My List');
     listBtn.onclick = () => { toggleList(m); listBtn.textContent = inList(m) ? '✓ In My List' : '+ My List'; };
-    play.onclick = () => startPlayer(screen, m);
-    actions.append(play, listBtn);
+    play.onclick = () => playMovie(m);
+    const mBtn = el('button', 'btn ghost', inMarathon(m) ? '✓ In Marathon' : '+ Marathon');
+    mBtn.onclick = () => { toggleMarathon(m); mBtn.textContent = inMarathon(m) ? '✓ In Marathon' : '+ Marathon'; };
+    actions.append(play, listBtn, mBtn);
     screen.append(actions);
 
     const info = el('div', 'info');
@@ -477,18 +525,146 @@
     $('#overlay').classList.add('open');
     $('#overlay').scrollTop = 0;
     document.body.classList.add('lock');
-    if (autoplay) startPlayer(screen, m);
+    if (autoplay) playMovie(m);
   }
 
-  function startPlayer(screen, m) {
-    if (!m.id) { alert('This is demo data — connect your Drive folder to play real movies.'); return; }
-    screen.innerHTML = '';
+  // ---------- Full-screen player ----------
+  let PLAY = { list: [], i: 0 };     // what's playing; a marathon is a list of several
+
+  function playMovie(m, list, i) {
+    PLAY = list ? { list: list, i: i || 0 } : { list: [m], i: 0 };
+    closeModal(); closeGenres();
+    $('#player').classList.add('open');
+    document.body.classList.add('lock');
+    goFullscreen();                  // must happen right after the click
+    showCurrent();
+  }
+
+  function showCurrent() {
+    const m = PLAY.list[PLAY.i];
+    const frame = $('#pFrame'); frame.innerHTML = '';
+    $('#pTitle').textContent = m.title;
+    const many = PLAY.list.length > 1;
+    $('#pPos').textContent = many ? 'Marathon ' + (PLAY.i + 1) + ' of ' + PLAY.list.length : '';
+    $('#pPrev').hidden = $('#pNext').hidden = !many;
+    $('#pPrev').disabled = PLAY.i === 0;
+    $('#pNext').disabled = PLAY.i >= PLAY.list.length - 1;
+    if (many && PLAY.i < PLAY.list.length - 1) $('#pNext').title = 'Up next: ' + PLAY.list[PLAY.i + 1].title;
+    if (!m.id) {
+      frame.append(el('div', 'demo-video', 'Demo: “' + m.title + '” would play here.'));
+      return;
+    }
     const f = document.createElement('iframe');
     f.src = 'https://drive.google.com/file/d/' + m.id + '/preview';
-    f.allow = 'autoplay; fullscreen';
+    f.allow = 'autoplay; fullscreen; encrypted-media';
     f.allowFullscreen = true;
-    screen.append(f);
+    frame.append(f);
   }
+
+  function playStep(d) {
+    const i = PLAY.i + d;
+    if (i < 0 || i >= PLAY.list.length) return;
+    PLAY.i = i;
+    showCurrent();
+  }
+
+  function goFullscreen() {
+    const p = $('#player');
+    const req = p.requestFullscreen || p.webkitRequestFullscreen;
+    if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+      try { const r = req.call(p); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+    }
+  }
+
+  function closePlayer() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    }
+    $('#pFrame').innerHTML = '';     // stops the video
+    $('#player').classList.remove('open');
+    document.body.classList.remove('lock');
+  }
+
+  // ---------- Marathon (saved in this browser) ----------
+  let memMarathon = [];
+  function getMarathon() { try { return JSON.parse(localStorage.getItem('marathon') || '[]'); } catch (e) { return memMarathon; } }
+  function setMarathon(a) { memMarathon = a; try { localStorage.setItem('marathon', JSON.stringify(a)); } catch (e) {} updateBadge(); }
+  const inMarathon = m => getMarathon().includes(keyOf(m));
+  function toggleMarathon(m) {
+    const l = getMarathon(), k = keyOf(m);
+    setMarathon(l.includes(k) ? l.filter(x => x !== k) : l.concat(k));
+  }
+  function marathonMovies() {
+    const byKey = {}; ALL.forEach(m => byKey[keyOf(m)] = m);
+    return getMarathon().map(k => byKey[k]).filter(Boolean);
+  }
+  function updateBadge() {
+    const n = ALL.length ? marathonMovies().length : getMarathon().length;
+    $('#mBadge').hidden = !n; $('#mBadge').textContent = n;
+  }
+  const hm = mins => Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
+
+  function showMarathon() {
+    setNav('navMarathon'); $('#q').value = ''; closeGenres();
+    const main = $('#main'); main.innerHTML = '';
+    const page = el('div', 'page');
+    const list = marathonMovies();
+
+    const head = el('div', 'mhead');
+    head.append(el('h2', '', 'Movie Marathon'));
+    if (list.length) {
+      const start = el('button', 'btn play', '▶ Start marathon');
+      start.onclick = () => playMovie(null, list, 0);
+      const clear = el('button', 'btn ghost', 'Clear');
+      clear.onclick = () => { if (confirmClear()) { setMarathon([]); showMarathon(); } };
+      head.append(start, clear);
+    }
+    page.append(head);
+
+    if (!list.length) {
+      page.append(el('p', 'empty', 'Open any movie and press “+ Marathon” to line it up. Movies play in the order you set here.'));
+      main.append(page); return;
+    }
+    const total = list.reduce((t, m) => t + (m.runtime || 0), 0);
+    page.append(el('p', 'msub', list.length + ' movies' + (total ? '  •  about ' + hm(total) + ' total' : '') +
+      '  •  drag the numbers or use the arrows to change the order'));
+
+    const box = el('div', 'mlist');
+    let dragFrom = null;
+    list.forEach((m, i) => {
+      const row = el('div', 'mitem'); row.draggable = true;
+      const num = el('div', 'mnum', String(i + 1));
+      const th = el('div', 'mthumb'); const img = imgFor(m, 400);
+      th.style.backgroundImage = img ? 'url("' + img + '"), ' + gradient(m.title) : gradient(m.title);
+      const tx = el('div', 'mtext'); tx.append(el('b', '', m.title), el('span', '', metaLine(m)));
+      tx.style.cursor = 'pointer'; tx.onclick = () => openModal(m);
+      const btns = el('div', 'mbtns');
+      const mk = (label, title, fn, off) => { const b = el('button', '', label); b.title = title; b.onclick = fn; b.disabled = !!off; btns.append(b); };
+      mk('▶', 'Start from here', () => playMovie(null, list, i));
+      mk('↑', 'Move up', () => move(i, i - 1), i === 0);
+      mk('↓', 'Move down', () => move(i, i + 1), i === list.length - 1);
+      mk('✕', 'Remove', () => { toggleMarathon(m); showMarathon(); });
+      row.append(num, th, tx, btns);
+
+      row.addEventListener('dragstart', () => { dragFrom = i; row.classList.add('dragging'); });
+      row.addEventListener('dragend', () => row.classList.remove('dragging'));
+      row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('over'); });
+      row.addEventListener('dragleave', () => row.classList.remove('over'));
+      row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('over'); if (dragFrom !== null) move(dragFrom, i); });
+      box.append(row);
+    });
+    page.append(box);
+    main.append(page);
+    window.scrollTo(0, 0);
+  }
+
+  function move(from, to) {
+    const l = marathonMovies().map(keyOf);
+    if (to < 0 || to >= l.length || from === to) return;
+    const [x] = l.splice(from, 1); l.splice(to, 0, x);
+    setMarathon(l); showMarathon();
+  }
+  function confirmClear() { return window.confirm ? confirm('Remove all movies from the marathon?') : true; }
 
   function closeModal() {
     $('#overlay').classList.remove('open');
@@ -496,7 +672,11 @@
     document.body.classList.remove('lock');
   }
 
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if ($('#player').classList.contains('open')) { if (!document.fullscreenElement) closePlayer(); }
+    else closeModal();
+  });
   window.addEventListener('scroll', () => $('#hdr').classList.toggle('solid', window.scrollY > 40));
 
   load(false);
