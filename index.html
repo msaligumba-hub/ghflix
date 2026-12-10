@@ -1,32 +1,453 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
+<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0b0b0f">
 <title>GHFlix</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0b0f;overflow:hidden}
-  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
-  .help{position:fixed;left:0;right:0;bottom:0;padding:10px;text-align:center;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-        color:#9b9bab;background:linear-gradient(transparent,#000d);transition:opacity .6s}
-  .help a{color:#f2b134}
-  .help.hide{opacity:0;pointer-events:none}
+  :root{--bg:#0b0b0f;--panel:#17171f;--text:#f3f3f6;--muted:#9b9bab;--accent:#f2b134}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body.lock{overflow:hidden}
+
+  header{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;gap:22px;padding:14px 4vw;background:linear-gradient(#000d,#0000);transition:background .3s}
+  header.solid{background:var(--bg)}
+  .logo{font-weight:800;font-size:24px;letter-spacing:.5px;color:var(--accent);cursor:pointer;white-space:nowrap}
+  nav a{color:var(--muted);text-decoration:none;margin-right:14px;font-size:14px;cursor:pointer}
+  nav a.active{color:var(--text);font-weight:600}
+  .search{margin-left:auto;display:flex;gap:8px}
+  .search input{background:#000b;border:1px solid #444;color:var(--text);padding:8px 12px;border-radius:4px;width:220px;font-size:14px}
+  .icon-btn{background:none;border:1px solid #444;color:var(--muted);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:14px}
+
+  .hero{height:72vh;min-height:420px;position:relative;display:flex;align-items:flex-end;padding:0 4vw 10vh;background-size:cover;background-position:center}
+  .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b0b0ff0 0%,#0b0b0f80 45%,transparent 75%),linear-gradient(0deg,var(--bg) 0%,transparent 45%)}
+  .hero-content{position:relative;z-index:1;max-width:560px}
+  .hero .tag{color:var(--accent);font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+  .hero h1{font-size:clamp(32px,5vw,58px);margin:8px 0 12px;line-height:1.05}
+  .hero-meta{color:#ccc;font-size:15px;margin:0 0 12px}
+  footer{color:#666;font-size:12px;text-align:center;padding:30px 4vw 40px}
+  .hero p{color:#ddd;line-height:1.5;margin:0 0 20px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+  .btn{border:0;border-radius:4px;padding:10px 22px;font-size:16px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  .btn.play{background:#fff;color:#000}
+  .btn.play:hover{background:#ddd}
+  .btn.ghost{background:#6d6d6eb3;color:#fff;margin-left:8px}
+  .btn.ghost:hover{background:#6d6d6e80}
+
+  main{padding-bottom:60px}
+  .row{margin-top:26px;padding-left:4vw;position:relative}
+  .row h2{font-size:19px;margin:0 0 8px}
+  .track{display:flex;gap:8px;overflow-x:auto;padding:8px 4vw 16px 0;scroll-behavior:smooth;scrollbar-width:none}
+  .track::-webkit-scrollbar{display:none}
+  .arrow{position:absolute;top:38px;bottom:16px;width:44px;border:0;background:#000a;color:#fff;font-size:30px;cursor:pointer;z-index:3;opacity:0;transition:opacity .2s}
+  .row:hover .arrow{opacity:1}
+  .arrow.left{left:0}.arrow.right{right:0}
+
+  .card{flex:0 0 auto;width:250px;aspect-ratio:16/9;border-radius:6px;overflow:hidden;position:relative;cursor:pointer;background:var(--panel);transition:transform .2s,box-shadow .2s}
+  .card:hover{transform:scale(1.06);z-index:2;box-shadow:0 10px 30px #000c}
+  .card img{width:100%;height:100%;object-fit:cover;display:block}
+  .card .fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:14px;text-align:center;font-weight:700;font-size:18px}
+  .card .label{position:absolute;left:0;right:0;bottom:0;padding:26px 10px 8px;background:linear-gradient(transparent,#000e);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .page{padding:90px 4vw 0}
+  .page h2{margin:0 0 16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+  .grid .card{width:auto}
+  .empty{color:var(--muted);padding:20px 0}
+
+  .overlay{position:fixed;inset:0;background:#000c;z-index:50;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:4vh 12px}
+  .overlay.open{display:flex}
+  .modal{background:var(--panel);width:min(900px,100%);border-radius:8px;overflow:hidden;position:relative;box-shadow:0 20px 60px #000}
+  .close{position:absolute;top:10px;right:10px;z-index:5;width:36px;height:36px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:20px;cursor:pointer}
+  .screen{aspect-ratio:16/9;background:#000 center/cover no-repeat;position:relative;display:flex;align-items:flex-end;padding:24px}
+  .screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .screen .shade{position:absolute;inset:0;background:linear-gradient(0deg,var(--panel),transparent 60%)}
+  .screen .actions{position:relative;z-index:1}
+  .info{padding:4px 28px 28px}
+  .info h3{font-size:28px;margin:0 0 6px}
+  .meta{color:var(--muted);font-size:14px;margin-bottom:14px}
+  .meta b{color:#46d369}
+  .info p{line-height:1.6;color:#ddd;white-space:pre-wrap}
+  .more-like h4{margin:24px 0 10px}
+
+  .lockscreen{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 30%,#1d1d27,#050507);display:none;align-items:center;justify-content:center;padding:20px}
+  .lockscreen.open{display:flex}
+  .lockbox{width:min(380px,100%);text-align:center}
+  .lockbox .logo{font-size:34px;margin-bottom:28px;cursor:default}
+  .lockbox h2{margin:0 0 6px;font-size:22px}
+  .lockbox .sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+  .lockbox input{width:100%;font-size:30px;letter-spacing:10px;text-align:center;padding:14px;border-radius:6px;border:1px solid #444;background:#000;color:#fff;font-family:ui-monospace,Consolas,monospace}
+  .lockbox input:focus{outline:2px solid var(--accent);border-color:transparent}
+  .lockbox .btn{width:100%;justify-content:center;margin-top:14px;background:var(--accent);color:#000}
+  .lockbox .btn:disabled{opacity:.5;cursor:default}
+  .lockmsg{min-height:22px;margin-top:14px;font-size:14px;color:#ff7b7b}
+  .lockmsg.good{color:#46d369}
+  .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;margin-top:10px}
+  .loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;color:var(--muted)}
+  .spinner{width:44px;height:44px;border:4px solid #333;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  @media (max-width:700px){
+    nav{display:none}
+    .search input{width:140px}
+    .card{width:180px}
+    .hero{height:60vh}
+    .info{padding:4px 18px 20px}
+  }
 </style>
 </head>
 <body>
-  <iframe id="app" title="GHFlix"
-    src="https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec"
-    allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
-
-  <!-- Shown briefly in case the browser blocks the embedded page (e.g. not signed in to Google, or Safari) -->
-  <div class="help" id="help">
-    Blank screen? <a href="https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec" target="_top">Open GHFlix directly</a>
+<header id="hdr">
+  <div class="logo" id="logo" onclick="showHome()">GHFlix</div>
+  <nav>
+    <a id="navHome" class="active" onclick="showHome()">Home</a>
+    <a id="navList" onclick="showMyList()">My List</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search titles…" oninput="onSearch(this.value)">
+    <button class="icon-btn" title="Check Drive for new movies" onclick="load(true)">⟳</button>
+    <button class="icon-btn" title="Lock the site" onclick="lockSite()">🔒</button>
   </div>
-  <script>
-    setTimeout(function () { document.getElementById('help').classList.add('hide'); }, 8000);
-  </script>
+</header>
+
+<div class="lockscreen" id="lockScreen">
+  <form class="lockbox" onsubmit="unlock(event)">
+    <div class="logo" id="lockLogo">GHFlix</div>
+    <h2>Enter today's code</h2>
+    <p class="sub">A new code is emailed to you every morning.</p>
+    <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="••••••••" aria-label="Access code">
+    <button class="btn" id="unlockBtn" type="submit">Unlock</button>
+    <div class="lockmsg" id="lockMsg"></div>
+    <button class="linkbtn" type="button" onclick="emailNewCode()">Email me a new code</button>
+  </form>
+</div>
+
+<div class="loading" id="loading"><div class="spinner"></div><div>Loading your movies…</div></div>
+<main id="main"></main>
+
+<footer id="credit"></footer>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+  // ---------- Data ----------
+  let LIB = null, ALL = [];
+  const DEMO = { appName: 'Drive Movies (demo)', categories: [
+    { name: 'Recently Recorded', items: [
+      { id:null, title:'Christmas Program', year:'2026', genres:['Family'], runtime:95, description:'Our nursery and kinder kids performing at the year-end program.', added:Date.now(), category:'Recently Recorded' },
+      { id:null, title:'Family Day', description:'Games, food and fun.', added:Date.now()-864e5, category:'Recently Recorded' },
+      { id:null, title:'Moving Up Ceremony', description:'', added:Date.now()-2*864e5, category:'Recently Recorded' } ] },
+    { name: 'Kids', items: ['Bible Stories Vol 1','Bible Stories Vol 2','Sing Along','Counting Fun','Story Time'].map((t,i)=>({id:null,title:t,description:'',added:Date.now()-i*1e8,category:'Kids'})) },
+    { name: 'Worship Nights', items: ['Night of Praise','Youth Camp Highlights','Anniversary Service','Prayer Night'].map((t,i)=>({id:null,title:t,description:'',added:Date.now()-i*2e8,category:'Worship Nights'})) }
+  ]};
+
+  const $ = s => document.querySelector(s);
+  const thumb = (id, w) => 'https://drive.google.com/thumbnail?id=' + id + '&sz=w' + (w || 640);
+  // Picture order: your own image in Drive > TMDB banner > TMDB poster > Drive's video preview
+  const imgFor = (m, w) => {
+    if (m.poster) return thumb(m.poster, w);
+    if (w >= 1000 && m.backdropBig) return m.backdropBig;
+    if (m.backdrop) return m.backdrop;
+    if (m.tmdbPoster) return m.tmdbPoster;
+    return m.id ? thumb(m.id, w) : null;
+  };
+  const metaLine = m => [
+    m.year,
+    m.rating ? '★ ' + m.rating : '',
+    m.runtime ? Math.floor(m.runtime / 60) + 'h ' + (m.runtime % 60) + 'm' : '',
+    (m.genres || []).slice(0, 3).join(', ')
+  ].filter(Boolean).join('  •  ');
+  const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const gradient = s => 'linear-gradient(135deg,hsl(' + hue(s) + ',55%,28%),hsl(' + ((hue(s) + 60) % 360) + ',60%,14%))';
+
+  // ---------- Code lock ----------
+  // The page can run in two places:
+  //  - on ghflix.marksph.art (GitHub): talks to the script anonymously through API_URL,
+  //    so it works no matter which Google accounts are signed in
+  //  - on the script.google.com link: uses google.script.run as before
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzbh2GmlCdpGNY_cW6VZFMRhbusnECIm-x74s9R9Nyw2BterjqR2ug61K8yDkyLEhRV/exec';
+  const IN_APPS_SCRIPT = !!(window.google && google.script && google.script.run);
+  const LIVE = IN_APPS_SCRIPT || location.protocol.indexOf('http') === 0;
+
+  function call(action, ...args) {
+    if (IN_APPS_SCRIPT) {
+      return new Promise((resolve, reject) =>
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[action](...args));
+    }
+    return fetch(API_URL, {
+      method: 'POST',
+      credentials: 'omit',            // never send Google sign-in cookies
+      redirect: 'follow',
+      body: JSON.stringify({ action: action, args: args })
+    }).then(r => r.json()).then(d => { if (d.error) throw new Error(d.error); return d.result; });
+  }
+  let TOKEN = null;
+  try { TOKEN = sessionStorage.getItem('mvToken'); } catch (e) {}
+  const saveToken = t => { TOKEN = t; try { t ? sessionStorage.setItem('mvToken', t) : sessionStorage.removeItem('mvToken'); } catch (e) {} };
+
+  function showLock(msg, good) {
+    $('#loading').style.display = 'none';
+    $('#main').innerHTML = '';
+    closeModal();
+    $('#lockScreen').classList.add('open');
+    $('#lockMsg').textContent = msg || '';
+    $('#lockMsg').className = 'lockmsg' + (good ? ' good' : '');
+    $('#codeInput').value = '';
+    setTimeout(() => $('#codeInput').focus(), 50);
+  }
+
+  function unlock(e) {
+    e.preventDefault();
+    const code = $('#codeInput').value.replace(/\D/g, '');
+    if (code.length !== 8) { $('#lockMsg').textContent = 'The code has 8 digits.'; return; }
+    $('#unlockBtn').disabled = true; $('#lockMsg').textContent = '';
+    const done = r => {
+      $('#unlockBtn').disabled = false;
+      if (r.ok) { saveToken(r.token); $('#lockScreen').classList.remove('open'); load(false); }
+      else showLock(r.message);
+    };
+    if (LIVE) call('verifyCode', code).then(done)
+      .catch(() => done({ ok: false, message: 'Something went wrong. Check your internet and try again.' }));
+    else done(code === '12345678' ? { ok: true, token: 'demo' } : { ok: false, message: 'Demo code is 12345678.' });
+  }
+
+  function emailNewCode() {
+    if (!LIVE) return showLock('In the demo there is no email. Use 12345678.');
+    $('#lockMsg').className = 'lockmsg good'; $('#lockMsg').textContent = 'Sending…';
+    call('requestNewCode').then(r => showLock(r.message, r.ok))
+      .catch(() => showLock('Could not send right now. Try again later.'));
+  }
+
+  function lockSite() {
+    if (LIVE && TOKEN) call('signOut', TOKEN).catch(() => {});
+    saveToken(null);
+    showLock('Locked.', true);
+  }
+
+  function load(force) {
+    if (!TOKEN) return showLock();
+    $('#loading').style.display = 'flex';
+    if (LIVE) {
+      call('getLibrary', TOKEN, !!force).then(render).catch(err => {
+        if (String(err && err.message || err).indexOf('LOCKED') !== -1) {
+          saveToken(null);
+          showLock('Please enter today\'s code.');
+        } else showError(err);
+      });
+    } else {
+      setTimeout(() => render(DEMO), 300);
+    }
+  }
+
+  function render(lib) {
+    LIB = lib; ALL = [];
+    const seen = new Set();
+    lib.categories.forEach(c => c.items.forEach(m => {
+      m.category = m.category || c.name;
+      const k = m.id || m.title;
+      if (!seen.has(k)) { seen.add(k); ALL.push(m); }
+    }));
+    document.title = lib.appName;
+    $('#logo').textContent = lib.appName;
+    $('#lockLogo').textContent = lib.appName;
+    $('#loading').style.display = 'none';
+    $('#credit').textContent = lib.tmdb ? 'Movie details and pictures from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.' : '';
+    showHome();
+  }
+
+  function showError(err) {
+    $('#loading').style.display = 'none';
+    $('#main').innerHTML = '';
+    const d = el('div', 'page');
+    d.append(el('h2', '', 'Could not load your movies'));
+    d.append(el('p', 'empty', String(err && err.message || err) +
+      ' — check that ROOT_FOLDER_ID in Code.gs is correct and that you authorized the script.'));
+    $('#main').append(d);
+  }
+
+  // ---------- My List (saved in this browser) ----------
+  let memList = [];
+  function getList() { try { return JSON.parse(localStorage.getItem('myList') || '[]'); } catch (e) { return memList; } }
+  function setList(a) { memList = a; try { localStorage.setItem('myList', JSON.stringify(a)); } catch (e) {} }
+  const keyOf = m => m.id || m.title;
+  const inList = m => getList().includes(keyOf(m));
+  function toggleList(m) {
+    const l = getList(), k = keyOf(m);
+    setList(l.includes(k) ? l.filter(x => x !== k) : l.concat(k));
+  }
+
+  // ---------- Building blocks ----------
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function card(m) {
+    const c = el('div', 'card');
+    const fallback = () => {
+      c.innerHTML = '';
+      const f = el('div', 'fallback', m.title);
+      f.style.background = gradient(m.title);
+      c.append(f);
+    };
+    const src = imgFor(m, 640);
+    if (src) {
+      const img = el('img'); img.loading = 'lazy'; img.alt = m.title; img.src = src;
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = fallback;
+      c.append(img, el('div', 'label', m.title));
+    } else fallback();
+    c.onclick = () => openModal(m);
+    return c;
+  }
+
+  function row(title, items) {
+    const r = el('section', 'row');
+    r.append(el('h2', '', title));
+    const t = el('div', 'track');
+    items.forEach(m => t.append(card(m)));
+    const L = el('button', 'arrow left', '‹'), R = el('button', 'arrow right', '›');
+    L.onclick = () => t.scrollBy({ left: -t.clientWidth * 0.8 });
+    R.onclick = () => t.scrollBy({ left: t.clientWidth * 0.8 });
+    r.append(L, t, R);
+    return r;
+  }
+
+  function setNav(id) {
+    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.id === id));
+  }
+
+  // ---------- Pages ----------
+  function showHome() {
+    setNav('navHome'); $('#q').value = '';
+    const main = $('#main'); main.innerHTML = '';
+    if (!ALL.length) {
+      const p = el('div', 'page');
+      p.append(el('h2', '', 'No movies yet'));
+      p.append(el('p', 'empty', 'Add video files to your Drive folder (or its subfolders), then press ⟳.'));
+      main.append(p); return;
+    }
+
+    // Hero: random pick, preferring titles that have a poster
+    const withPoster = ALL.filter(m => m.poster || m.backdropBig);
+    const pool = withPoster.length ? withPoster : ALL;
+    const h = pool[Math.floor(Math.random() * pool.length)];
+    const hero = el('section', 'hero');
+    const big = imgFor(h, 1600);
+    hero.style.backgroundImage = big ? 'url("' + big + '"), ' + gradient(h.title) : gradient(h.title);
+    const hc = el('div', 'hero-content');
+    hc.append(el('div', 'tag', h.category || 'Featured'), el('h1', '', h.title));
+    if (metaLine(h)) hc.append(el('div', 'hero-meta', metaLine(h)));
+    if (h.description) hc.append(el('p', '', h.description));
+    const play = el('button', 'btn play', '▶ Play'); play.onclick = () => openModal(h, true);
+    const more = el('button', 'btn ghost', 'ⓘ More Info'); more.onclick = () => openModal(h);
+    hc.append(play, more);
+    hero.append(hc);
+    main.append(hero);
+
+    const recent = ALL.slice().sort((a, b) => b.added - a.added).slice(0, 15);
+    main.append(row('Recently Added', recent));
+    const mine = ALL.filter(inList);
+    if (mine.length) main.append(row('My List', mine));
+    LIB.categories.forEach(c => main.append(row(c.name, c.items)));
+    window.scrollTo(0, 0);
+  }
+
+  function showGrid(title, items, emptyMsg) {
+    const main = $('#main'); main.innerHTML = '';
+    const p = el('div', 'page');
+    p.append(el('h2', '', title));
+    if (!items.length) p.append(el('p', 'empty', emptyMsg));
+    const g = el('div', 'grid');
+    items.forEach(m => g.append(card(m)));
+    p.append(g); main.append(p);
+  }
+
+  function showMyList() {
+    setNav('navList'); $('#q').value = '';
+    showGrid('My List', ALL.filter(inList), 'Nothing here yet. Open a movie and press “+ My List”.');
+  }
+
+  let searchTimer;
+  function onSearch(v) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const q = v.trim().toLowerCase();
+      if (!q) return showHome();
+      setNav('');
+      const hits = ALL.filter(m => (m.title + ' ' + m.description + ' ' + m.category + ' ' +
+        (m.genres || []).join(' ')).toLowerCase().includes(q));
+      showGrid('Results for “' + v.trim() + '”', hits, 'No titles match your search.');
+    }, 200);
+  }
+
+  // ---------- Movie popup + player ----------
+  function openModal(m, autoplay) {
+    const modal = $('#modal'); modal.innerHTML = '';
+    const x = el('button', 'close', '✕'); x.onclick = closeModal;
+
+    const screen = el('div', 'screen');
+    const big = imgFor(m, 1280);
+    screen.style.backgroundImage = big ? 'url("' + big + '"), ' + gradient(m.title) : gradient(m.title);
+    screen.append(el('div', 'shade'));
+    const actions = el('div', 'actions');
+    const play = el('button', 'btn play', '▶ Play');
+    const listBtn = el('button', 'btn ghost', inList(m) ? '✓ In My List' : '+ My List');
+    listBtn.onclick = () => { toggleList(m); listBtn.textContent = inList(m) ? '✓ In My List' : '+ My List'; };
+    play.onclick = () => startPlayer(screen, m);
+    actions.append(play, listBtn);
+    screen.append(actions);
+
+    const info = el('div', 'info');
+    info.append(el('h3', '', m.title));
+    const meta = el('div', 'meta');
+    meta.textContent = metaLine(m) || m.category || '';
+    info.append(meta);
+    info.append(el('p', '', m.description || ''));
+
+    const similar = ALL.filter(o => o !== m && o.category === m.category).slice(0, 8);
+    if (similar.length) {
+      const ml = el('div', 'more-like');
+      ml.append(el('h4', '', 'More like this'));
+      const g = el('div', 'grid');
+      similar.forEach(o => g.append(card(o)));
+      ml.append(g); info.append(ml);
+    }
+
+    modal.append(x, screen, info);
+    $('#overlay').open = true;
+    $('#overlay').classList.add('open');
+    $('#overlay').scrollTop = 0;
+    document.body.classList.add('lock');
+    if (autoplay) startPlayer(screen, m);
+  }
+
+  function startPlayer(screen, m) {
+    if (!m.id) { alert('This is demo data — connect your Drive folder to play real movies.'); return; }
+    screen.innerHTML = '';
+    const f = document.createElement('iframe');
+    f.src = 'https://drive.google.com/file/d/' + m.id + '/preview';
+    f.allow = 'autoplay; fullscreen';
+    f.allowFullscreen = true;
+    screen.append(f);
+  }
+
+  function closeModal() {
+    $('#overlay').classList.remove('open');
+    $('#modal').innerHTML = '';   // stops the video
+    document.body.classList.remove('lock');
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  window.addEventListener('scroll', () => $('#hdr').classList.toggle('solid', window.scrollY > 40));
+
+  load(false);
+</script>
 </body>
 </html>
