@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>GHFlix</title>
+<link rel="icon" type="image/svg+xml" href="https://ghflix.marksph.art/favicon.svg">
+<link rel="apple-touch-icon" href="https://ghflix.marksph.art/apple-touch-icon.png">
 <style>
   :root{--bg:#060509;--panel:#13101b;--text:#f4f1fa;--muted:#a49cb8;--accent:#a855f7;--accent2:#7c3aed;--glow:#a855f766}
   *{box-sizing:border-box}
@@ -127,6 +129,15 @@
   .mbtns button{background:none;border:1px solid #3b2a5c;color:var(--muted);border-radius:5px;width:34px;height:32px;cursor:pointer;font-size:15px}
   .mbtns button:hover{color:#fff;border-color:var(--accent)}
   @media (max-width:700px){ .mthumb{width:80px} .pbar .ppos{display:none} .pbtn{padding:7px 9px} }
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;background:#14101df5;border:1px solid #a855f766;
+         border-radius:10px;padding:12px 16px;display:none;align-items:center;gap:12px;box-shadow:0 12px 30px #000c,0 0 20px #a855f733;font-size:14px;max-width:92vw}
+  .toast.open{display:flex}
+  .toast a,.spot a{color:var(--accent);cursor:pointer;text-decoration:underline}
+  .toast input,.spot input{width:96px;background:#0a0710;border:1px solid #3b2a5c;color:#fff;border-radius:5px;padding:6px 8px;font-size:14px}
+  .toast button,.spot button{background:var(--accent);border:0;color:#fff;border-radius:5px;padding:6px 10px;cursor:pointer}
+  .spot{color:var(--muted);font-size:13px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pbarline{position:absolute;left:0;right:0;bottom:0;height:4px;background:#ffffff22}
+  .pbarline i{display:block;height:100%;background:var(--accent)}
   .loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;color:var(--muted)}
   .spinner{width:44px;height:44px;border:4px solid #2a1f3d;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -180,6 +191,8 @@
 <main id="main"></main>
 
 <footer id="credit"></footer>
+
+<div class="toast" id="toast"></div>
 
 <div class="player" id="player">
   <div class="pbar">
@@ -369,6 +382,12 @@
       img.onerror = fallback;
       c.append(img, el('div', 'label', m.title));
     } else fallback();
+    const sp = spotOf(m);
+    if (sp && m.runtime) {
+      const bar = el('div', 'pbarline'); const fill = el('i');
+      fill.style.width = Math.min(100, sp / (m.runtime * 60) * 100) + '%';
+      bar.append(fill); c.append(bar);
+    }
     c.onclick = () => openModal(m);
     return c;
   }
@@ -449,6 +468,9 @@
     hero.append(hc);
     main.append(hero);
 
+    const prog = getProgress();
+    const cont = ALL.filter(m => prog[keyOf(m)]).sort((a, b) => prog[keyOf(b)].at - prog[keyOf(a)].at);
+    if (cont.length) main.append(row('Continue Watching', cont));
     const recent = ALL.slice().sort((a, b) => b.added - a.added).slice(0, 10);
     main.append(row('Recently Added', recent));
     const mine = ALL.filter(inList);
@@ -488,6 +510,7 @@
   // ---------- Movie popup + player ----------
   function openModal(m, autoplay) {
     const modal = $('#modal'); modal.innerHTML = '';
+    $('#toast').classList.remove('open');
     const x = el('button', 'close', '✕'); x.onclick = closeModal;
 
     const screen = el('div', 'screen');
@@ -495,13 +518,19 @@
     screen.style.backgroundImage = big ? 'url("' + big + '"), ' + gradient(m.title) : gradient(m.title);
     screen.append(el('div', 'shade'));
     const actions = el('div', 'actions');
-    const play = el('button', 'btn play', '▶ Play');
+    const spot = spotOf(m);
+    const play = el('button', 'btn play', spot ? '▶ Resume ' + fmt(spot) : '▶ Play');
     const listBtn = el('button', 'btn ghost', inList(m) ? '✓ In My List' : '+ My List');
     listBtn.onclick = () => { toggleList(m); listBtn.textContent = inList(m) ? '✓ In My List' : '+ My List'; };
     play.onclick = () => playMovie(m);
     const mBtn = el('button', 'btn ghost', inMarathon(m) ? '✓ In Marathon' : '+ Marathon');
     mBtn.onclick = () => { toggleMarathon(m); mBtn.textContent = inMarathon(m) ? '✓ In Marathon' : '+ Marathon'; };
     actions.append(play, listBtn, mBtn);
+    if (spot) {
+      const over = el('button', 'btn ghost', '↺ Start over');
+      over.onclick = () => playMovie(m, null, 0, true);
+      actions.insertBefore(over, listBtn);
+    }
     screen.append(actions);
 
     const info = el('div', 'info');
@@ -509,6 +538,11 @@
     const meta = el('div', 'meta');
     meta.textContent = metaLine(m) || m.category || '';
     info.append(meta);
+    if (spot) {
+      const sp = el('div', 'spot');
+      spotEditor(sp, m, 'You stopped at about', () => openModal(m));
+      info.append(sp);
+    }
     info.append(el('p', '', m.description || ''));
 
     const similar = ALL.filter(o => o !== m && o.category === m.category).slice(0, 8);
@@ -528,11 +562,62 @@
     if (autoplay) playMovie(m);
   }
 
+  // ---------- Where you left off (saved in this browser) ----------
+  // Drive's player doesn't tell the site the exact time, so the site counts how long the
+  // player was open (while the page is on screen). You can correct it with "Change".
+  function getProgress() { try { return JSON.parse(localStorage.getItem('progress') || '{}'); } catch (e) { return memProgress; } }
+  let memProgress = {};
+  function setProgressAll(o) { memProgress = o; try { localStorage.setItem('progress', JSON.stringify(o)); } catch (e) {} }
+  function spotOf(m) { const p = getProgress()[keyOf(m)]; return p ? p.s : 0; }
+  function saveSpot(m, secs) {
+    const all = getProgress(), k = keyOf(m);
+    secs = Math.max(0, Math.round(secs));
+    const finished = m.runtime && secs >= m.runtime * 60 - 6 * 60;   // last ~6 minutes = credits
+    if (secs < 60 || finished) delete all[k]; else all[k] = { s: secs, at: Date.now() };
+    setProgressAll(all);
+  }
+  const fmt = t => { t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+  function parseTime(v) {
+    const p = String(v).trim().split(':').map(x => parseInt(x, 10));
+    if (!p.length || p.some(isNaN)) return null;
+    return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60;
+  }
+  // Small "Stopped at about 1:12:30 · Change" editor, used in the toast and the movie pop-up
+  function spotEditor(box, m, label, after) {
+    box.innerHTML = '';
+    const secs = spotOf(m);
+    box.append(document.createTextNode(label + ' ' + (secs ? fmt(secs) : '0:00') + '  ·  '));
+    const ch = el('a', '', 'Change'); box.append(ch);
+    ch.onclick = () => {
+      box.innerHTML = '';
+      const inp = el('input'); inp.value = fmt(secs); inp.placeholder = 'h:mm:ss';
+      const ok = el('button', '', 'Save');
+      ok.onclick = () => { const t = parseTime(inp.value); if (t === null) return; saveSpot(m, t); if (after) after(); };
+      inp.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
+      box.append(document.createTextNode('Stopped at '), inp, ok);
+      inp.focus(); inp.select();
+    };
+  }
+  let toastTimer;
+  function showToast(m) {
+    const t = $('#toast');
+    if (!spotOf(m)) { t.classList.remove('open'); return; }
+    spotEditor(t, m, '“' + m.title + '” saved at about', () => { t.classList.remove('open'); if (!$('#player').classList.contains('open')) refreshView(); });
+    t.classList.add('open');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { if (!t.querySelector('input')) t.classList.remove('open'); }, 9000);
+  }
+  function refreshView() {
+    if ($('#navHome').classList.contains('active')) showHome();
+  }
+
   // ---------- Full-screen player ----------
   let PLAY = { list: [], i: 0 };     // what's playing; a marathon is a list of several
 
-  function playMovie(m, list, i) {
+  function playMovie(m, list, i, fromStart) {
     PLAY = list ? { list: list, i: i || 0 } : { list: [m], i: 0 };
+    if (fromStart) saveSpot(PLAY.list[PLAY.i], 0);
     closeModal(); closeGenres();
     $('#player').classList.add('open');
     document.body.classList.add('lock');
@@ -540,8 +625,25 @@
     showCurrent();
   }
 
+  let tick = null;
+  function stopTracking() {
+    if (!tick) return;
+    clearInterval(tick); tick = null;
+    saveSpot(PLAY.cur, PLAY.from + PLAY.watched);
+  }
+  function startTracking(m, from) {
+    stopTracking();
+    PLAY.cur = m; PLAY.from = from; PLAY.watched = 0;
+    tick = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      PLAY.watched += 5;
+      if (PLAY.watched % 30 === 0) saveSpot(m, PLAY.from + PLAY.watched);
+    }, 5000);
+  }
+
   function showCurrent() {
     const m = PLAY.list[PLAY.i];
+    stopTracking();
     const frame = $('#pFrame'); frame.innerHTML = '';
     $('#pTitle').textContent = m.title;
     const many = PLAY.list.length > 1;
@@ -551,12 +653,16 @@
     $('#pNext').disabled = PLAY.i >= PLAY.list.length - 1;
     if (many && PLAY.i < PLAY.list.length - 1) $('#pNext').title = 'Up next: ' + PLAY.list[PLAY.i + 1].title;
     if (!m.id) {
-      frame.append(el('div', 'demo-video', 'Demo: “' + m.title + '” would play here.'));
+      const from = spotOf(m);
+      frame.append(el('div', 'demo-video', 'Demo: “' + m.title + '” would play here' + (from ? ', starting at ' + fmt(from) : '') + '.'));
+      startTracking(m, from);
       return;
     }
     const f = document.createElement('iframe');
-    f.src = 'https://drive.google.com/file/d/' + m.id + '/preview';
+    const from = spotOf(m);
+    f.src = 'https://drive.google.com/file/d/' + m.id + '/preview?autoplay=1' + (from ? '&t=' + from + 's' : '');
     f.allow = 'autoplay; fullscreen; encrypted-media';
+    startTracking(m, from);
     f.allowFullscreen = true;
     frame.append(f);
   }
@@ -577,12 +683,16 @@
   }
 
   function closePlayer() {
+    const m = PLAY.cur;
+    stopTracking();
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     }
     $('#pFrame').innerHTML = '';     // stops the video
     $('#player').classList.remove('open');
     document.body.classList.remove('lock');
+    if (m) showToast(m);
+    refreshView();
   }
 
   // ---------- Marathon (saved in this browser) ----------
@@ -674,8 +784,8 @@
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if ($('#player').classList.contains('open')) { if (!document.fullscreenElement) closePlayer(); }
-    else closeModal();
+    if ($('#player').classList.contains('open')) return;   // Esc only leaves full screen; use ← Back to stop
+    closeModal();
   });
   window.addEventListener('scroll', () => $('#hdr').classList.toggle('solid', window.scrollY > 40));
 
